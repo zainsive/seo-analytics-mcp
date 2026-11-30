@@ -89,12 +89,24 @@ def test_an_unknown_platform_is_refused_rather_than_guessed(configured):
     assert "linkedin" in str(caught.value) and "mailchimp" in str(caught.value)
 
 
-def test_the_linkedin_request_asks_for_no_write_scope(configured):
-    """Every LinkedIn tool here reads. Asking for the admin scope would be asking for
-    permission to post as the Page, which nothing in this server does."""
+def test_the_linkedin_request_asks_for_the_scope_the_endpoints_document(configured):
+    """This test used to assert the opposite, and was wrong.
+
+    It asserted that no write-capable scope was requested, on the reasoning that every
+    LinkedIn tool here reads. The reasoning was fine and the conclusion was not:
+    LinkedIn documents exactly one permission for follower statistics, page
+    statistics, share statistics and organization lookup, and it is
+    rw_organization_admin. The scope that sounded read-only, r_organization_social,
+    appears nowhere in LinkedIn's documentation for those endpoints - so the old
+    behaviour would have minted a token that authenticated and then read nothing.
+
+    What stops this server writing is test_read_only.py, which fails the build if the
+    LinkedIn client issues anything but GET. Posting as somebody's Page would take a
+    code change that a test rejects, not merely a scope nobody granted.
+    """
     url = link.start(ALICE, "linkedin")
-    assert "r_organization_social" in url
-    assert "rw_organization_admin" not in url
+    assert "rw_organization_admin" in url
+    # Member-level posting is a different product and nothing here needs it.
     assert "w_member_social" not in url
 
 

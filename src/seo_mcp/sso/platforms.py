@@ -141,10 +141,26 @@ class LinkedIn:
     platform = connections.LINKEDIN
     label = "LinkedIn"
 
-    # Read-only members of the Community Management product. rw_organization_admin is
-    # deliberately absent: it is the one that would let this write, and every LinkedIn
-    # tool here is a read.
-    scopes: tuple[str, ...] = ("r_organization_social",)
+    # This asks for a read-write scope, which deserves explaining because every
+    # LinkedIn tool here is a read.
+    #
+    # LinkedIn publishes no read-only equivalent for the endpoints this server calls.
+    # Follower statistics, page statistics, share statistics and the organization
+    # lookup each document exactly one permission, rw_organization_admin, and a token
+    # without it is refused on all four. An earlier version asked for
+    # r_organization_social, which reads well and appears nowhere in LinkedIn's
+    # documentation for these endpoints: it would have produced a token that could
+    # authenticate and then read nothing.
+    #
+    # The read-only guarantee here is therefore not the scope, it is the code. The
+    # LinkedIn client issues GET and nothing else, and tests/test_read_only.py fails
+    # the build if a writing verb appears in it. That is the stronger guarantee of the
+    # two: a scope is a promise about what a token could do, the test is a fact about
+    # what this program does.
+    #
+    # r_organization_admin appears in one LinkedIn table and is not documented for the
+    # statistics endpoints. Switch to it the day LinkedIn says it covers them.
+    scopes: tuple[str, ...] = ("rw_organization_admin",)
 
     AUTHORIZE = "https://www.linkedin.com/oauth/v2/authorization"
     TOKEN = "https://www.linkedin.com/oauth/v2/accessToken"

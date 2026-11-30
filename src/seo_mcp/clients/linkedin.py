@@ -32,7 +32,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from ..shaping import QueryResult
 
 BASE = "https://api.linkedin.com/rest"
-DEFAULT_VERSION = "202601"
+# YYYYMM of a LinkedIn Marketing API release. They are supported for about a year and
+# then retired, so this is a perishable default rather than a constant: 202601 was the
+# January 2026 release and is near the end of its life. 202609 is chosen because
+# LinkedIn still publishes documentation for it, which is the strongest evidence
+# available from outside that it has not been sunset. LINKEDIN_API_VERSION overrides
+# it, and the client turns LinkedIn's rejection into a message saying exactly that -
+# so a retirement costs an environment variable rather than a release.
+DEFAULT_VERSION = "202609"
 # LinkedIn throttles per application and per member daily. Keep concurrency low: a
 # burst that trips the limit penalises every other caller sharing the token.
 _GATE = asyncio.Semaphore(3)
