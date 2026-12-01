@@ -47,6 +47,32 @@ DATA_SCOPES = (
 SCOPES = IDENTITY_SCOPES + DATA_SCOPES
 
 
+def requested_scopes() -> tuple[str, ...]:
+    """What the consent screen actually asks for.
+
+    Where the server reads Google as one shared service account, nothing here will
+    ever read as the person, so asking them for Search Console, Analytics and YouTube
+    requests authority the server has no use for. That is not a cosmetic difference:
+    it is the gap between a sign-in that says "confirm who you are" and one that asks
+    a colleague to hand over their analytics, and the second invites them to decline.
+    """
+    from .. import credentials
+
+    return IDENTITY_SCOPES if credentials.reads_as_server() else SCOPES
+
+
+def wants_lasting_grant() -> bool:
+    """Whether the sign-in needs a refresh token out of Google.
+
+    Only the per-person mode does. Reading as the shared account needs to know who
+    somebody is for the length of one exchange and never acts for them afterwards, so
+    asking for offline access would be asking to keep a key nothing unlocks.
+    """
+    from .. import credentials
+
+    return not credentials.reads_as_server()
+
+
 class SignInRefused(Exception):
     """Google authenticated somebody this server will not admit."""
 
@@ -102,18 +128,22 @@ def authorization_url(state: str) -> str:
         "client_id": profile.google_sso_client_id,
         "redirect_uri": redirect_uri(),
         "response_type": "code",
-        "scope": " ".join(SCOPES),
+        "scope": " ".join(requested_scopes()),
         "state": state,
-        # Without this Google issues an access token good for an hour and no refresh
-        # token, so the server could act for somebody exactly once.
-        "access_type": "offline",
         # select_account forces the chooser, because a shared machine otherwise reuses
-        # whoever signed in last. consent is what makes Google re-issue a refresh token
-        # for somebody who has authorised before; without it a returning person gets
-        # none and there is nothing to store.
-        "prompt": "select_account consent",
+        # whoever signed in last.
+        "prompt": "select_account",
         "include_granted_scopes": "true",
     }
+    if wants_lasting_grant():
+        # Without offline access Google issues an access token good for an hour and no
+        # refresh token, so the server could act for somebody exactly once.
+        params["access_type"] = "offline"
+        # consent is what makes Google re-issue a refresh token for somebody who has
+        # authorised before; without it a returning person yields none and there is
+        # nothing to store. It costs a returning person one extra click, which is the
+        # price of the grant surviving.
+        params["prompt"] = "select_account consent"
     if domains := allowed_domains():
         # A hint only - it pre-fills the chooser. The claim is still checked below,
         # because anyone can edit this out of the URL.

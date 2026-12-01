@@ -247,7 +247,16 @@ def _remember_grant(person: google.SignedIn) -> None:
     not an error if we already hold a working grant for them; it is only a problem the
     first time, and then it has to be said plainly rather than leaving somebody signed
     in but unable to read anything.
+
+    None of that applies where the server reads Google as one shared account. Then the
+    sign-in exists only to establish who somebody is, no refresh token was asked for,
+    and refusing them for not bringing one would lock everybody out of a server that
+    does not need the thing it is demanding.
     """
+    from .. import credentials
+
+    if credentials.reads_as_server():
+        return
     if person.refresh_token:
         connections.remember(person.email, connections.GOOGLE, person.refresh_token, person.scopes)
         return

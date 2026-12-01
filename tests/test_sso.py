@@ -35,6 +35,7 @@ def isolated(tmp_path, monkeypatch):
         google.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             google_sso_client_id="client-id.apps.googleusercontent.com",
             google_sso_client_secret="fixture-secret-not-a-real-credential",
             google_sso_domains=DOMAIN,
@@ -89,6 +90,7 @@ def test_with_no_policy_configured_nobody_is_admitted(monkeypatch):
         google.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             google_sso_client_id="c",
             google_sso_client_secret="s",
             google_sso_domains=None,
@@ -107,6 +109,7 @@ def test_the_server_refuses_to_enable_sign_in_without_a_policy(monkeypatch):
         google.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             google_sso_client_id="c",
             google_sso_client_secret="s",
             google_sso_domains=None,
@@ -124,6 +127,7 @@ def test_sign_in_stays_off_without_a_public_url(monkeypatch):
         google.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             google_sso_client_id="c",
             google_sso_client_secret="s",
             google_sso_domains=DOMAIN,

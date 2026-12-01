@@ -300,8 +300,10 @@ at all**: Google's own documentation states a service account cannot be linked t
 YouTube channel, so requests authorised that way simply error.
 
 So YouTube carries its own OAuth credential, separate from whatever else the server is
-authenticated as, because `credentials.mode()` is a single switch and a service account
-would otherwise claim YouTube too.
+authenticated as. Neither mode in [Who a query runs as](#who-a-query-runs-as) can
+supply it: a service account is refused outright, and a signed-in colleague who is not
+on the channel is not a substitute for its owner. This credential is the only thing
+that answers for watch time, and setting it is a deliberate step.
 
 ```bash
 seo-analytics-mcp youtube-auth      # sign in as the channel OWNER; prints three values
@@ -329,12 +331,20 @@ missing either the product or the role authenticates perfectly and reads nothing
 `auth_status` reports which Pages it can actually see, so that case is visible rather
 than silent.
 
-### Queries run as the person who asked
+### Who a query runs as
 
-When somebody signs in, Google is asked for read access to their Search Console and
-Analytics as part of the same consent. That grant is stored against their email, and
-every query afterwards runs as **them** — so two people asking the same question can
-get different answers, because they are granted different properties.
+One setting decides this, and it is the most consequential one here. Both modes sign
+people in identically; they differ in what those people may then see.
+
+| `SEO_MCP_GOOGLE_READ_AS` | Who reads Google |
+|:--|:--|
+| `person` (default) | The signed-in caller, through their own Google grant |
+| `server` | One service account, for every caller |
+
+**`person`** asks Google, during the same sign-in, for read access to that person's
+Search Console and Analytics. The grant is stored against their email and every query
+afterwards runs as **them**, so two people asking the same question can get different
+answers, because they are granted different properties.
 
 | Variable | Purpose |
 |:--|:--|
@@ -344,7 +354,7 @@ get different answers, because they are granted different properties.
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Three rules this follows, and the reasons are the design:
+Three rules it follows, and the reasons are the design:
 
 * **A signed-in person never falls back to the server's own credential.** If they have
   not granted a scope, they are told to grant it. Falling back would show them somebody
@@ -356,8 +366,31 @@ Three rules this follows, and the reasons are the design:
   everyone's Google access. Rotating `SEO_MCP_SECRET_KEY` is safe: it reads as "not
   connected" and people sign in again.
 
+**`server`** sends every query through the service account instead. Sign-in still
+decides who may reach the server; it no longer decides what they may read, so everybody
+admitted sees whatever that one identity was granted.
+
+What this buys is administration. Reading as each person means granting each person on
+each property, in two consoles, before they can read anything — real work that a team
+all entitled to the same figures is doing for a distinction it does not want. In this
+mode one account is granted once.
+
+What it gives up is access control. A Google permission no longer limits anybody here,
+and adding an individual to a property has no effect at all. That is why the mode has
+to be set explicitly and is never inferred from the presence of a service-account key;
+for the same reason an unrecognised value resolves to `person`, so a typo cannot
+quietly widen what everybody can see. The consent screen in this mode asks only for
+identity, because asking a colleague to hand over analytics the server will not read
+invites a refusal and earns nothing.
+
+**YouTube Analytics cannot follow either mode.** Google does not support service
+accounts on that API, so where the rest of the server reads as one shared identity,
+YouTube reads through a channel owner's own token — see the YouTube section below. A
+deployment that has not set one has no watch time, retention or traffic sources, and
+that is Google's restriction rather than this server's.
+
 Callers without a human identity — a hand-issued static token, the CLI, a stdio
-install — still use the service account exactly as before.
+install — use the service account in either mode, exactly as before.
 
 ### Google sign-in (optional front door)
 

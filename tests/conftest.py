@@ -13,7 +13,15 @@ def isolated_home(tmp_path, monkeypatch):
     """No test may read or write the developer's real profile directory."""
     monkeypatch.setenv("SEO_MCP_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("SEO_MCP_PROFILE", "default")
-    for var in ("GSC_DEFAULT_SITE", "GA4_DEFAULT_PROPERTY", "INDEXNOW_KEY", "INDEXNOW_HOST"):
+    for var in (
+        "GSC_DEFAULT_SITE",
+        "GA4_DEFAULT_PROPERTY",
+        "INDEXNOW_KEY",
+        "INDEXNOW_HOST",
+        # Decides whose credential answers a query, so a developer who set it in their
+        # own shell would otherwise flip the meaning of half this suite.
+        "SEO_MCP_GOOGLE_READ_AS",
+    ):
         monkeypatch.delenv(var, raising=False)
     yield
 

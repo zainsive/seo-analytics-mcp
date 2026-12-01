@@ -1,11 +1,17 @@
 """The YouTube credential, which is separate from every other one here on purpose.
 
-`credentials.mode()` is a single switch: when a service account is present, everything
-uses it. That cannot work for YouTube. Google's own documentation states the Analytics
-API does not support the service account flow, because a service account cannot be
-linked to a YouTube channel - requests authorised that way simply error. So YouTube
-carries its own refresh token, read from the environment and exchanged for an access
-token on demand, independently of whatever the rest of the server is authenticated as.
+Every other credential here resolves to one of two things: the caller's own grant, or
+the service account. YouTube Analytics can be neither-and-or. Google's own
+documentation states the Analytics API does not support the service account flow,
+because a service account cannot be linked to a YouTube channel - requests authorised
+that way simply error.
+
+So where the rest of the server reads Google as one shared service account, YouTube
+cannot follow it there. It reads instead through a channel owner's own refresh token,
+held in the environment and exchanged for an access token on demand. That token is
+the only shared credential that can answer for watch time, retention and traffic
+sources, and a deployment that has not set one has no YouTube Analytics at all - not
+because this server withholds it, but because Google does.
 
 The refresh itself is delegated to google-auth rather than written here: it owns the
 token endpoint, the clock skew margin and the error shapes, and this module has no
@@ -51,9 +57,15 @@ def source() -> str:
     a token, so for a signed-in person it says no and sends them off to run a CLI
     command on a machine they do not have, to fix something that is not their problem.
     """
-    if identity.caller():
+    if identity.caller() and not _reads_as_server():
         return "person"
     return "server" if configured() else "none"
+
+
+def _reads_as_server() -> bool:
+    from . import credentials
+
+    return credentials.reads_as_server()
 
 
 def _missing() -> list[str]:
@@ -83,7 +95,7 @@ async def credentials() -> Any:
     # Resolved here rather than inside the worker thread: the signed-in caller comes
     # from the request context, and keeping that lookup on the event loop means this
     # does not depend on how a context does or does not travel into a thread.
-    if subject := identity.caller():
+    if not _reads_as_server() and (subject := identity.caller()):
         from . import credentials as google_credentials
 
         return await asyncio.to_thread(google_credentials.as_person, subject, scopes.for_youtube())

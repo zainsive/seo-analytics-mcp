@@ -145,6 +145,41 @@ class Profile:
         return self.default("google_sso_emails", "GOOGLE_SSO_ALLOWED_EMAILS")
 
     @property
+    def google_read_as(self) -> str:
+        """Whose Google credential answers a data query: 'person' or 'server'.
+
+        'person' - a signed-in caller reads through their own Google grant, so each
+        person sees exactly the properties they personally hold, and a Google
+        permission is what limits them.
+
+        'server' - every caller reads through the service account. One identity is
+        granted once on each property, and everybody admitted to this server sees
+        whatever that identity can see. Sign-in still decides who may connect at all;
+        it no longer decides what they may read.
+
+        The trade is administration against access control, and it is a deployment's
+        own call: granting each employee on each property is real work, and a small
+        team that is all entitled to the same figures is paying that cost for a
+        distinction it does not want.
+
+        Anything unrecognised, including unset, resolves to 'person'. That is the
+        stricter of the two, so a typo can never silently widen what a person sees.
+        """
+        raw = (self.default("google_read_as", "SEO_MCP_GOOGLE_READ_AS") or "").strip().lower()
+        return raw if raw in ("person", "server") else "person"
+
+    @property
+    def google_read_as_unrecognised(self) -> str | None:
+        """A value that was set and is not a mode, so startup can say so.
+
+        Without this a typo looks like working configuration: `google_read_as` answers
+        'person', the server comes up, and the one person who set the variable thinks
+        it took effect.
+        """
+        raw = (self.default("google_read_as", "SEO_MCP_GOOGLE_READ_AS") or "").strip()
+        return raw if raw and raw.lower() not in ("person", "server") else None
+
+    @property
     def youtube_api_key(self) -> str | None:
         """Public statistics only. Never a tool argument."""
         return self.default("youtube_api_key", "YOUTUBE_API_KEY")

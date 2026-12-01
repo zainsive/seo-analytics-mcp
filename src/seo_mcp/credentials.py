@@ -1,18 +1,30 @@
 """Where the server's Google credentials come from.
 
-Resolution order, and the order is the whole design:
+One switch decides this, SEO_MCP_GOOGLE_READ_AS, and it is the whole design.
 
-  1. the caller's own grant   when a signed-in person has connected their Google
-                              account, every query runs as them. They see the
+read_as = person (the default)
+
+  1. the caller's own grant   a signed-in person's query runs as them. They see the
                               properties they are granted and nothing else.
-  2. service account          a key from the environment. Used for callers who are
-                              not people - a hand-issued static token, a cron job.
+  2. service account          a key from the environment, for callers who are not
+                              people - a hand-issued static token, a cron job.
   3. local user token         what `seo-analytics-mcp auth` writes, for a stdio install.
 
-A signed-in person never silently falls through to 2. If they have not granted the
-scope a tool needs, they are told to grant it. Falling back would hand them somebody
-else's view of the data and look like it worked, which is the exact failure this
-arrangement exists to prevent.
+  A signed-in person never silently falls through to 2. If they have not granted the
+  scope a tool needs, they are told to grant it. Falling back would hand them somebody
+  else's view of the data and look like it worked, which is the exact failure this
+  arrangement exists to prevent.
+
+read_as = server
+
+  Every query uses the service account, whoever is asking. Sign-in still decides who
+  may reach this server; it no longer decides what they may read, so everybody
+  admitted sees whatever that one identity was granted.
+
+  Chosen deliberately by a deployment where everyone is entitled to the same figures:
+  it replaces granting each person on each property with granting one account once.
+  What it gives up is real - a Google permission no longer limits anybody here - and
+  it is why the switch has to be set rather than inferred.
 
 Tools call for_scopes() and learn none of this, which is what lets the same handlers
 serve a personal install and a shared deployment.
@@ -106,13 +118,31 @@ def service_account_email() -> str | None:
     return info.get("client_email") if info else None
 
 
+def reads_as_server() -> bool:
+    """Whether a data query runs as the service account rather than as its caller."""
+    return config.active_profile().google_read_as == "server"
+
+
 def for_scopes(required: set[str]):
     """The credential every tool uses. Scopes are requested per call so a read tool
     never holds more authority than it needs."""
-    if subject := identity.caller():
+    if not reads_as_server() and (subject := identity.caller()):
         return as_person(subject, required)
     info = _service_account_info()
     if info is None:
+        # Only reachable by asking for the shared credential on a server that has
+        # none. Falling through to store.load() would answer with a stdio install's
+        # advice - run a CLI command on this machine - which is the wrong instruction
+        # for a deployment somebody configured over SSH.
+        if reads_as_server() and config.active_profile().google_sso_client_id:
+            raise ToolError(
+                "This server is set to read Google as one shared identity "
+                "(SEO_MCP_GOOGLE_READ_AS=server), but no service-account key is "
+                f"configured, so there is nothing to read as. Set {SERVICE_ACCOUNT_JSON} "
+                f"or {SERVICE_ACCOUNT_FILE} in the server's environment, or set "
+                "SEO_MCP_GOOGLE_READ_AS=person to have each signed-in person read "
+                "through their own Google account instead."
+            )
         return store.load(config.active_profile(), required)
     return service_account.Credentials.from_service_account_info(info, scopes=sorted(required))
 
@@ -203,6 +233,23 @@ def describe() -> dict[str, Any]:
     subject = identity.caller()
     if subject is None:
         return _server_credential()
+    if reads_as_server():
+        shared = _server_credential()
+        return {
+            "mode": "shared",
+            "authorised": bool(shared.get("authorised")),
+            "grantee": shared.get("grantee"),
+            "signed_in_as": subject,
+            "note": (
+                f"{subject} is signed in, which is what admits them to this server. "
+                "Google queries do not run as them: every caller reads through "
+                f"{shared.get('grantee')}, so everybody admitted here sees the same "
+                "properties - whatever that one identity has been granted. Asking "
+                "Google to add an individual person to a property changes nothing "
+                "while this is the mode."
+            ),
+            "server_credential": shared,
+        }
     return {
         "mode": "per_person",
         "authorised": connections.recall(subject) is not None,

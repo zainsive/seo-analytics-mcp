@@ -58,12 +58,34 @@ async def auth_status() -> dict[str, Any]:
     # is the first thing somebody needs: "authorised" is no longer a property of the
     # server, it is a property of the person reading the answer.
     if subject := caller():
+        you: dict[str, Any] = {"signed_in_as": subject}
         # Named for what it is. Calling this `link` shadowed the sso.link module for
         # the rest of the function, and since it is None for anybody who has not
         # connected Google, the first use of the module further down crashed the one
         # tool somebody calls when they are already confused about their access.
         google_link = connections.recall(subject)
-        you: dict[str, Any] = {"signed_in_as": subject}
+    if subject and credentials.reads_as_server():
+        # Reading as the shared account makes almost everything the per-person branch
+        # below would say untrue: there is no grant to be missing, signing in again
+        # adds nothing, and being added to a property in Search Console changes
+        # nothing for you. Saying any of it here would send somebody to fix their own
+        # Google account over a server-wide setting they cannot see.
+        you["google_reads_as"] = identity.get("grantee")
+        you["your_google_grant_is_used"] = False
+        you["note"] = (
+            "Signing in is what admits you to this server; it is not what reads "
+            f"Google. Every query runs as {identity.get('grantee')}, so you see "
+            "exactly what that one account was granted - the same as everybody else "
+            "here. Being added to a property under your own name has no effect while "
+            "this is the mode; the shared account is what needs the grant."
+        )
+        if google_link is not None:
+            you["note"] += (
+                " A grant of your own is still stored from when this server read as "
+                "each person. It is unused and can be dropped."
+            )
+        out["you"] = you
+    elif subject:
         if google_link is None:
             you["google_connected"] = False
             everything = credentials.names_for(google_sso.DATA_SCOPES)
@@ -249,7 +271,7 @@ async def auth_status() -> dict[str, Any]:
     # A per-person credential is minted per call with whatever scopes are asked for,
     # so there is no stored scope list to consult: if the person granted Analytics the
     # probe works, and if they did not, its failure is the answer they came for.
-    if identity["mode"] in ("service_account", "per_person") or scopes.satisfies(
+    if identity["mode"] in ("service_account", "per_person", "shared") or scopes.satisfies(
         identity.get("scopes_held"), {scopes.GA4_READ}
     ):
         try:
@@ -279,7 +301,7 @@ async def auth_status() -> dict[str, Any]:
         )
     elif not broken:
         out["next_step"] = "Everything needed is working. No action required."
-    elif identity["mode"] in ("service_account", "per_person"):
+    elif identity["mode"] in ("service_account", "per_person", "shared"):
         out["next_step"] = (
             f"These APIs did not answer: {', '.join(broken)}. Either the API is not "
             "enabled on the Google Cloud project behind this server, or "

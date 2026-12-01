@@ -133,6 +133,7 @@ def unconfigured(monkeypatch):
         youtube_auth.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             youtube_refresh_token=None,
             youtube_client_id=None,
             youtube_client_secret=None,
@@ -150,6 +151,7 @@ def test_a_partial_configuration_is_not_treated_as_configured(monkeypatch):
         youtube_auth.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             youtube_refresh_token="r",
             youtube_client_id="c",
             youtube_client_secret=None,
@@ -163,6 +165,7 @@ async def test_the_missing_credential_names_each_absent_variable(monkeypatch):
         youtube_auth.config,
         "active_profile",
         lambda: SimpleNamespace(
+            google_read_as="person",
             youtube_refresh_token="r",
             youtube_client_id=None,
             youtube_client_secret=None,

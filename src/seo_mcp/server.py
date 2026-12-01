@@ -343,6 +343,23 @@ def serve_http(host: str = "127.0.0.1", port: int = 8080) -> None:
             "%d client(s) registered; static tokens still accepted alongside sign-in",
             sso_store.client_count(),
         )
+        # Which identity answers a data query is the single most consequential setting
+        # here, and the one least visible from outside: both modes sign people in the
+        # same way and differ only in what they are then allowed to see.
+        if credentials.reads_as_server():
+            log.warning(
+                "Google reads as ONE SHARED ACCOUNT (%s): everyone signed in sees the "
+                "same properties. Set SEO_MCP_GOOGLE_READ_AS=person to read as each person.",
+                credentials.service_account_email() or "no service account configured",
+            )
+        else:
+            log.warning("Google reads as each signed-in person (their own grant)")
+        if bad := config.active_profile().google_read_as_unrecognised:
+            log.error(
+                "SEO_MCP_GOOGLE_READ_AS=%r is not a mode; reading as each person. "
+                "Use 'person' or 'server'.",
+                bad,
+            )
         # Printed because the setup instructions in the connect flow tell people to
         # copy it from here, and because each platform demands it verbatim.
         from .sso import link as sso_link
