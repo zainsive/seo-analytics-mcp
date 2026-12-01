@@ -308,3 +308,46 @@ async def test_reading_as_each_person_still_offers_the_sign_in(shared, monkeypat
     monkeypatch.setattr(youtube_auth.identity, "caller", lambda: None)
     with pytest.raises(ToolError, match="sign in to the connector"):
         await youtube_tools.public_access()
+
+
+async def test_no_action_required_is_not_claimed_over_a_section_that_cannot_read(
+    shared, monkeypatch, no_api_calls, tmp_path
+):
+    """The headline is what gets relayed to the user.
+
+    Search Console and Analytics answering is not the same as everything working, and
+    a flat "no action required" printed beside a YouTube section reporting failure
+    contradicts itself in one payload - so whoever reads the summary never learns
+    there was anything to fix.
+    """
+    monkeypatch.setenv("SEO_MCP_TOKEN_DB", str(tmp_path / "tokens.db"))
+    monkeypatch.setenv("YOUTUBE_CHANNEL_ID", "UC_fixture_channel")
+    for var in (
+        "YOUTUBE_API_KEY",
+        "YOUTUBE_REFRESH_TOKEN",
+        "YOUTUBE_OAUTH_CLIENT_ID",
+        "YOUTUBE_OAUTH_CLIENT_SECRET",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    signed_in_as(monkeypatch, PERSON)
+    monkeypatch.setattr(no_api_calls, "caller", lambda: PERSON)
+
+    out = await no_api_calls.auth_status()
+
+    assert out["youtube"]["public"]["reachable"] is False
+    assert "No action required" not in out["next_step"]
+    assert "YouTube" in out["next_step"]
+
+
+async def test_a_wholly_working_server_still_says_so(shared, monkeypatch, no_api_calls, tmp_path):
+    """The other half: the quieter headline must not become unreachable, or it stops
+    being possible to tell a healthy server from a broken one."""
+    monkeypatch.setenv("SEO_MCP_TOKEN_DB", str(tmp_path / "tokens.db"))
+    for var in ("YOUTUBE_CHANNEL_ID", "YOUTUBE_API_KEY", "MAILCHIMP_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    signed_in_as(monkeypatch, PERSON)
+    monkeypatch.setattr(no_api_calls, "caller", lambda: PERSON)
+
+    out = await no_api_calls.auth_status()
+
+    assert out["next_step"] == "Everything needed is working. No action required."

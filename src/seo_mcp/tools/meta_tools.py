@@ -305,7 +305,33 @@ async def auth_status() -> dict[str, Any]:
             "Nothing will return data until that grant exists - every query answers 403."
         )
     elif not broken:
-        out["next_step"] = "Everything needed is working. No action required."
+        # "No action required" has to mean it. YouTube, Mailchimp and LinkedIn are
+        # reported in their own sections rather than through these probes, so a flat
+        # success line sat in the same payload as a section saying a tool could read
+        # nothing - and the model relaying this answers the user from the headline.
+        # Not `youtube`: that is the client module, imported at the top and used
+        # above. Shadowing it here is the same mistake a local named `link` made of
+        # the sso.link module, and ruff's F823 is the only reason this was not a
+        # crash in the one tool somebody calls when they are already confused.
+        yt_state = out.get("youtube") or {}
+        elsewhere = [
+            ("YouTube", yt_state.get("public")),
+            ("YouTube Analytics", yt_state.get("analytics")),
+            ("Mailchimp", out.get("mailchimp")),
+            ("LinkedIn", out.get("linkedin")),
+        ]
+        quiet = [
+            name
+            for name, section in elsewhere
+            if isinstance(section, dict) and section.get("reachable") is False
+        ]
+        if quiet:
+            out["next_step"] = (
+                "Search Console and Analytics are working. Still unavailable: "
+                f"{', '.join(quiet)}. The section for each above names what it needs."
+            )
+        else:
+            out["next_step"] = "Everything needed is working. No action required."
     elif identity["mode"] in ("service_account", "per_person", "shared"):
         out["next_step"] = (
             f"These APIs did not answer: {', '.join(broken)}. Either the API is not "
