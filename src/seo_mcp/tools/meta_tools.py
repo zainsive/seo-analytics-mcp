@@ -183,7 +183,12 @@ async def auth_status() -> dict[str, Any]:
     # gives analytics but cannot list videos. Collapsing them into one yes/no would
     # leave a half-configured install looking wholly broken.
     yt_source = youtube_auth.source()
-    if profile.youtube_api_key or yt_source != "none":
+    # A configured channel is enough to report on. Reading as one shared account
+    # removed the per-person fallback that used to make `source()` answer "person"
+    # for anybody signed in, so a deployment with a channel and no YouTube credential
+    # now has nothing here - and said nothing at all, which is the worst of the three
+    # answers for somebody asking why the YouTube tools stopped working.
+    if profile.youtube_api_key or yt_source != "none" or profile.youtube_channel:
         state: dict[str, Any] = {}
         channel = profile.youtube_channel
         if not channel:

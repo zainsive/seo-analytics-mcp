@@ -39,12 +39,26 @@ async def public_access() -> Any:
         return key
     if youtube_auth.source() != "none":
         return await youtube_auth.credentials()
+    from .. import credentials
+
+    # Signing in is only a way out of this where a signed-in person's own grant is
+    # what reads Google. Where every query runs as one shared account it is not, and
+    # offering it would send somebody round a sign-in loop that cannot help them.
+    sign_in_would_help = (
+        ""
+        if credentials.reads_as_server()
+        else (
+            "Either sign in to the connector with a Google account that can see the "
+            "channel, or create"
+        )
+    )
     raise ToolError(
-        "YouTube is not reachable: no API key is configured and nobody is signed in to "
-        "read it as. Either sign in to the connector with a Google account that can see "
-        "the channel, or create an API key in the Google Cloud console under APIs & "
-        "Services > Credentials, enable the YouTube Data API v3 for that project, and "
-        "set YOUTUBE_API_KEY in the server's environment. The key is never passed as a "
+        "YouTube is not reachable: no API key is configured and this server holds no "
+        "YouTube credential. "
+        + (sign_in_would_help or "Create")
+        + " an API key in the Google Cloud console under APIs & Services > "
+        "Credentials, enable the YouTube Data API v3 for that project, and set "
+        "YOUTUBE_API_KEY in the server's environment. The key is never passed as a "
         "tool argument, because tool arguments are visible in the transcript."
     )
 

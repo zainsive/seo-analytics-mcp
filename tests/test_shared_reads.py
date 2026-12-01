@@ -241,3 +241,70 @@ def test_youtube_uses_the_channel_owners_shared_token(shared, monkeypatch):
     monkeypatch.setenv("YOUTUBE_OAUTH_CLIENT_ID", "c")
     monkeypatch.setenv("YOUTUBE_OAUTH_CLIENT_SECRET", "s")
     assert youtube_auth.source() == "server"
+
+
+async def test_youtube_is_still_reported_when_only_a_channel_is_configured(
+    shared, monkeypatch, no_api_calls, tmp_path
+):
+    """Silence is the worst of the three possible answers.
+
+    Reading as one shared account removed the fallback that made YouTube look
+    configured for anybody signed in. A deployment with a channel and no YouTube
+    credential then dropped the whole section, so the person asking why the YouTube
+    tools had stopped working was told nothing about YouTube at all.
+    """
+    monkeypatch.setenv("SEO_MCP_TOKEN_DB", str(tmp_path / "tokens.db"))
+    monkeypatch.setenv("YOUTUBE_CHANNEL_ID", "UC_fixture_channel")
+    for var in (
+        "YOUTUBE_API_KEY",
+        "YOUTUBE_REFRESH_TOKEN",
+        "YOUTUBE_OAUTH_CLIENT_ID",
+        "YOUTUBE_OAUTH_CLIENT_SECRET",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    signed_in_as(monkeypatch, PERSON)
+    monkeypatch.setattr(no_api_calls, "caller", lambda: PERSON)
+
+    out = await no_api_calls.auth_status()
+
+    assert "youtube" in out, "a configured channel must be reported on"
+    assert out["youtube"]["public"]["reachable"] is False
+    assert out["youtube"]["analytics"]["reachable"] is False
+
+
+async def test_the_youtube_error_does_not_offer_a_sign_in_that_cannot_help(shared, monkeypatch):
+    """Advice that sends somebody round a loop which cannot resolve their problem is
+    worse than no advice, because they will follow it."""
+    from seo_mcp.tools import youtube_tools
+
+    for var in (
+        "YOUTUBE_API_KEY",
+        "YOUTUBE_REFRESH_TOKEN",
+        "YOUTUBE_OAUTH_CLIENT_ID",
+        "YOUTUBE_OAUTH_CLIENT_SECRET",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    signed_in_as(monkeypatch, PERSON)
+    monkeypatch.setattr(youtube_auth.identity, "caller", lambda: PERSON)
+
+    with pytest.raises(ToolError) as exc:
+        await youtube_tools.public_access()
+    text = str(exc.value)
+    assert "sign in to the connector" not in text.lower()
+    assert "YOUTUBE_API_KEY" in text
+
+
+async def test_reading_as_each_person_still_offers_the_sign_in(shared, monkeypatch):
+    from seo_mcp.tools import youtube_tools
+
+    monkeypatch.setenv("SEO_MCP_GOOGLE_READ_AS", "person")
+    for var in (
+        "YOUTUBE_API_KEY",
+        "YOUTUBE_REFRESH_TOKEN",
+        "YOUTUBE_OAUTH_CLIENT_ID",
+        "YOUTUBE_OAUTH_CLIENT_SECRET",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(youtube_auth.identity, "caller", lambda: None)
+    with pytest.raises(ToolError, match="sign in to the connector"):
+        await youtube_tools.public_access()
